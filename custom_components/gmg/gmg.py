@@ -256,7 +256,7 @@ class grill(object):
         """Function to send messages via UDP to grill"""
 
         data = None
-        sock = None # Fix: Pre-declare to prevent UnboundLocalError if creation fails
+        sock = None
         
         try:
             sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -270,7 +270,7 @@ class grill(object):
         except Exception as e: 
             _LOGGER.error(e)
         finally:
-            # Always close the socket
-            sock.close()
+            if sock is not None:
+                sock.close()
            
         return data
