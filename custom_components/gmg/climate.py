@@ -9,11 +9,11 @@ import logging
 import homeassistant.helpers.config_validation as cv
 import voluptuous as vol
 from typing import List, Optional
-from homeassistant.components.climate import ClimateEntity, ClimateEntityFeature, UnitOfTemperature, ATTR_TEMPERATURE
+from homeassistant.components.climate import ClimateEntity, ClimateEntityFeature
 from homeassistant.components.climate import PLATFORM_SCHEMA
 from homeassistant.components.climate.const import HVACMode
 
-from homeassistant.const import CONF_HOST
+from homeassistant.const import ATTR_TEMPERATURE, CONF_HOST, UnitOfTemperature
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -59,7 +59,16 @@ async def async_setup_platform(hass, config, async_add_entities, discovery_info=
 
     return
 
-class GmgGrill(ClimateEntity):
+class GmgClimateEntity(ClimateEntity):
+    """Report grill temperatures in Fahrenheit; Home Assistant converts them."""
+
+    if hasattr(ClimateEntity, "native_temperature_unit"):
+        _attr_native_temperature_unit = UnitOfTemperature.FAHRENHEIT
+    else:
+        _attr_temperature_unit = UnitOfTemperature.FAHRENHEIT
+
+
+class GmgGrill(GmgClimateEntity):
     """Representation of a Green Mountain Grill smoker"""
 
     def __init__(self, grill) -> None:
@@ -149,11 +158,6 @@ class GmgGrill(ClimateEntity):
 
     # Climate Properties
     @property
-    def temperature_unit(self) -> None:
-        """Return the unit of measurement for the grill"""
-        return UnitOfTemperature.FAHRENHEIT
-
-    @property
     def current_temperature(self) -> None:
         """Return current temp of the grill"""
         grillTemp = self._state.get('temp')
@@ -201,7 +205,7 @@ class GmgGrill(ClimateEntity):
 
         _LOGGER.debug(f"State: {self._state}")
 
-class GmgGrillProbe(ClimateEntity):
+class GmgGrillProbe(GmgClimateEntity):
     """Representation of a Green Mountain Grill smoker food probes"""
 
     def __init__(self, grill, probe_count) -> None:
@@ -264,11 +268,6 @@ class GmgGrillProbe(ClimateEntity):
     def name(self)  -> None:
         """Return unique ID of grill which is GMGSERIAL_NUMBER_probe_count"""
         return self._unique_id
-
-    @property
-    def temperature_unit(self) -> None:
-        """Return the unit of measurement for the probe"""
-        return UnitOfTemperature.FAHRENHEIT
 
     @property
     def current_temperature(self) -> None:
