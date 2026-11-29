@@ -75,9 +75,8 @@ class GmgGrill(GmgClimateEntity):
         """Initialize the Grill."""
         self._grill = grill
         self._unique_id = "{}".format(self._grill._serial_number)
-        
+
         _LOGGER.debug(f"Found grill IP: {self._grill._ip} Serial: {self._grill._serial_number}")
-        
         self.update()
 
 
@@ -137,19 +136,29 @@ class GmgGrill(GmgClimateEntity):
         return "mdi:grill"
 
     @property
-    def hvac_modes(self) -> List[str]:
-        """Return the supported operations."""
-        return [ HVACMode.HEAT, HVACMode.FAN_ONLY, HVACMode.OFF]
+    def available(self) -> bool:
+        """Return True if entity is available."""
+        if not self._state or 'on' not in self._state:
+            return False
+        return True
 
     @property
     def hvac_mode(self):
         """Return current HVAC operation."""
+        if not self.available or self._state is None:
+            return HVACMode.OFF
         if self._state['on'] == 1:
             return HVACMode.HEAT
-        elif self._state['on'] == 2:
+        #It appear that a reported fan only mode when the grill is in cold smoke mode is a 3, whereas 2 is the fan only cooldown
+        elif self._state['on'] in (2, 3): # Fix: Handle both automatic cooldown (2) and cold smoke (3)
             return HVACMode.FAN_ONLY
 
         return HVACMode.OFF
+
+    @property
+    def hvac_modes(self) -> List[str]:
+        """Return the supported operations."""
+        return [HVACMode.HEAT, HVACMode.FAN_ONLY, HVACMode.OFF]
 
     @property
     def name(self)  -> None:
@@ -160,6 +169,8 @@ class GmgGrill(GmgClimateEntity):
     @property
     def current_temperature(self) -> None:
         """Return current temp of the grill"""
+        if not self.available:
+            return None
         grillTemp = self._state.get('temp')
         tempMultiplier = self._state.get('temp_high')
 
@@ -176,12 +187,14 @@ class GmgGrill(GmgClimateEntity):
     @property
     def target_temperature(self) -> None:
         """Return what the temp is set to go to"""
+        # Fix: Safely verify the state payload exists instead of using dynamic available checks
+        if self._state is None:
+            return None
+            
         grillSetTemp = self._state.get('grill_set_temp')
         tempMultiplier = self._state.get('grill_set_temp_high')
-
         if tempMultiplier == 1:
             grillSetTemp = 256 + grillSetTemp
-
         return grillSetTemp
 
     @property
@@ -201,9 +214,15 @@ class GmgGrill(GmgClimateEntity):
 
     def update(self) -> None:
         """Get latest data."""
-        self._state = self._grill.status()
-
-        _LOGGER.debug(f"State: {self._state}")
+        try:
+            self._state = self._grill.status()
+            if self._state is not None:
+                _LOGGER.debug(f"State: {self._state}")
+            else:
+                _LOGGER.debug("Grill state empty.")
+        except Exception as ex:
+            _LOGGER.debug(f"Failed to fetch grill status: {ex}")
+            self._state = None
 
 class GmgGrillProbe(GmgClimateEntity):
     """Representation of a Green Mountain Grill smoker food probes"""
@@ -246,10 +265,18 @@ class GmgGrillProbe(GmgClimateEntity):
         return [HVACMode.OFF]
 
     @property
+    def available(self) -> bool:
+        """Return True if entity is available."""
+        if not self._state or 'on' not in self._state:
+            return False
+        return True
+
+    @property
     def hvac_mode(self):
         """Return current HVAC operation."""
-
-        # Probe temp is 89 when it is not plugged in... need to find out if better way to find if connected or not..
+        if not self.available or self._state is None:
+            return HVACMode.OFF
+        # Probe temp is 89 when it is not plugged in...
         if self._state['on'] == 1 and self._state[f'probe{self._probe_count}_temp'] != 89:
             return HVACMode.HEAT
 
@@ -272,6 +299,8 @@ class GmgGrillProbe(GmgClimateEntity):
     @property
     def current_temperature(self) -> None:
         """Return current temp of the grill"""
+        if not self.available:
+            return None
         return self._state.get(f'probe{self._probe_count}_temp')
 
     @property
@@ -282,6 +311,9 @@ class GmgGrillProbe(GmgClimateEntity):
     @property
     def target_temperature(self) -> None:
         """Return what the temp is set to go to"""
+        # Fix: Protect against empty boot or disconnect states
+        if self._state is None:
+            return None
         return self._state.get(f'probe{self._probe_count}_set_temp')
 
     @property
@@ -304,3 +336,4 @@ class GmgGrillProbe(GmgClimateEntity):
         self._state = self._grill.status()
 
         _LOGGER.debug(f"State: {self._state}")
+
